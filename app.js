@@ -354,10 +354,22 @@
       </div>`;
   }
 
+  function sortTodosByDate(items) {
+    return [...items].sort((a, b) => {
+      const aDate = a.due_date || '9999-12-31';
+      const bDate = b.due_date || '9999-12-31';
+      const byDate = aDate.localeCompare(bDate);
+      if (byDate !== 0) return byDate;
+      return String(a.title || '').localeCompare(String(b.title || ''), 'de');
+    });
+  }
+
   function todosView() {
     const sections = state.data.todoSections;
     const status = state.filters.todoStatus;
-    const todos = state.data.todos.filter(t => status === 'all' || t.status === status);
+    const todos = sortTodosByDate(
+      state.data.todos.filter(t => status === 'all' || t.status === status)
+    );
     const unsectioned = todos.filter(t => !t.section_id);
     const renderSection = (section, items) => `
       <section class="todo-section">
