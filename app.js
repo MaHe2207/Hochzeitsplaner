@@ -370,19 +370,10 @@
     const todos = sortTodosByDate(
       state.data.todos.filter(t => status === 'all' || t.status === status)
     );
-    const unsectioned = todos.filter(t => !t.section_id);
-    const renderSection = (section, items) => `
-      <section class="todo-section">
-        <div class="todo-section-head">
-          <h3>${esc(section?.title || 'Ohne Bereich')}</h3>
-          ${section ? `<button class="icon-btn" style="width:34px;height:34px" data-action="edit-todo-section" data-id="${section.id}"><i data-lucide="pencil"></i></button>` : ''}
-        </div>
-        <div class="list">${items.length ? items.map(todoRow).join('') : `<div class="empty-state card"><span>Hier ist noch nichts eingetragen.</span></div>`}</div>
-      </section>`;
 
     return `
       <h1 class="page-title">Aufgaben</h1>
-      <p class="page-subtitle">Strukturiert eure Vorbereitung in frei benennbare Bereiche, Termine und Zuständigkeiten.</p>
+      <p class="page-subtitle">Alle Aufgaben in einer gemeinsamen Liste – nach Fälligkeit sortiert. Der Bereich wird direkt an der Aufgabe angezeigt.</p>
       <div class="flex gap-8" style="flex-wrap:wrap">
         <button class="btn btn-primary" data-action="new-todo"><i data-lucide="plus"></i> Aufgabe</button>
         <button class="btn btn-secondary" data-action="new-todo-section"><i data-lucide="folder-plus"></i> Bereich</button>
@@ -390,16 +381,28 @@
       <div class="chips mt-16">
         ${[['all','Alle'],['open','Offen'],['doing','In Arbeit'],['done','Erledigt']].map(([v,l])=>`<button class="chip ${status===v?'active':''}" data-action="todo-filter" data-value="${v}">${l} (${state.data.todos.filter(t=>v==='all'||t.status===v).length})</button>`).join('')}
       </div>
-      ${sections.map(s=>renderSection(s, todos.filter(t=>t.section_id===s.id))).join('')}
-      ${(unsectioned.length || !sections.length) ? renderSection(null, unsectioned) : ''}`;
+      <div class="list mt-16">
+        ${todos.length
+          ? todos.map(todoRow).join('')
+          : `<div class="empty-state card"><span>Für diesen Filter sind keine Aufgaben vorhanden.</span></div>`}
+      </div>`;
   }
 
   function todoRow(t) {
     const assignee = state.members.find(m => m.user_id === t.assignee_id);
-    const meta = [t.due_date ? shortDate(t.due_date) : '', assignee ? assignee.display_name : 'Gemeinsam'].filter(Boolean).join(' · ');
+    const section = state.data.todoSections.find(s => s.id === t.section_id);
+    const meta = [t.due_date ? shortDate(t.due_date) : 'Ohne Termin', assignee ? assignee.display_name : 'Gemeinsam'].filter(Boolean).join(' · ');
+    const sectionMarker = section
+      ? `<span class="badge" style="white-space:nowrap">${esc(section.title)}</span>`
+      : `<span class="badge" style="opacity:.65;white-space:nowrap">Ohne Bereich</span>`;
+
     return `<div class="list-row todo-item ${t.status==='done'?'done':''}">
       <button class="todo-check ${t.status==='done'?'done':''}" data-action="toggle-todo" data-id="${t.id}" aria-label="Status ändern">${t.status==='done'?'<i data-lucide="check"></i>':''}</button>
-      <button class="row-main" style="border:0;background:transparent;text-align:left;padding:0" data-action="edit-todo" data-id="${t.id}"><strong>${esc(t.title)}</strong><small>${esc(meta)}</small></button>
+      <button class="row-main" style="border:0;background:transparent;text-align:left;padding:0" data-action="edit-todo" data-id="${t.id}">
+        <strong>${esc(t.title)}</strong>
+        <small>${esc(meta)}</small>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${sectionMarker}</span>
+      </button>
       <span class="badge ${t.priority==='high'?'high':t.status==='doing'?'warn':''}">${t.priority==='high'?'Hoch':t.status==='doing'?'In Arbeit':t.status==='done'?'Erledigt':'Offen'}</span>
     </div>`;
   }
