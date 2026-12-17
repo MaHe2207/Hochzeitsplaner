@@ -39,6 +39,7 @@
     },
     notes: { sectionId: null, pageId: null, saveState: '', editing: false, expandedSectionIds: [], expandedInitialized: false, draft: null },
     budget: { collapsedCategories: [], collapsedSubcategories: [] },
+    navigation: { initialized: false, depth: 0, syncing: false, handlingPop: false },
     data: emptyData()
   };
 
@@ -917,6 +918,7 @@
     app.innerHTML = shell(html);
     refreshIcons();
     if (state.currentTab === 'home') startCountdown();
+    syncNavigationHistory();
   }
 
   function startCountdown() {
@@ -943,12 +945,138 @@
   function openModal(type, payload = {}) { state.modal = type; state.modalPayload = payload; render(); }
   function closeModal() { state.modal = null; state.modalPayload = null; render(); }
 
+  function desiredNavigationDepth() {
+    if (!state.membership || !state.wedding) return 0;
+
+    let depth = state.currentTab === 'home' ? 0 : 1;
+
+    // Notizen haben zwei zusätzliche Navigationsebenen:
+    // Seitenansicht und Bearbeitungsmodus.
+    if (state.currentTab === 'notes' && state.notes.pageId) depth += 1;
+    if (state.currentTab === 'notes' && state.notes.pageId && state.notes.editing) depth += 1;
+
+    // Ein Dialog liegt immer über der aktuellen Ansicht.
+    if (state.modal) depth += 1;
+
+    return depth;
+  }
+
+  function initializeNavigationHistory() {
+    if (state.navigation.initialized || !state.membership || !state.wedding) return;
+
+    state.navigation.initialized = true;
+    state.navigation.depth = 0;
+    state.navigation.syncing = false;
+    state.navigation.handlingPop = false;
+
+    // Die aktuelle Browserposition ist die Startseiten-Ebene.
+    // Dadurch kann Android die App von dort aus mit "Zurück" normal verlassen.
+    try {
+      history.replaceState({...history.state, weddingAppNavigation: true, depth: 0}, document.title);
+    } catch (_) {}
+  }
+
+  function syncNavigationHistory() {
+    if (!state.navigation.initialized || state.navigation.handlingPop || !state.membership || !state.wedding) return;
+
+    const desired = desiredNavigationDepth();
+    const current = Number(state.navigation.depth || 0);
+
+    if (desired > current) {
+      for (let depth = current + 1; depth <= desired; depth += 1) {
+        try {
+          history.pushState({weddingAppNavigation: true, depth}, document.title);
+          state.navigation.depth = depth;
+        } catch (_) {
+          state.navigation.depth = desired;
+          break;
+        }
+      }
+      return;
+    }
+
+    if (desired < current && !state.navigation.syncing) {
+      state.navigation.syncing = true;
+      // Die Oberfläche wurde bereits geschlossen/zurückgesetzt.
+      // Jetzt werden nur noch die dazugehörigen Browser-History-Einträge entfernt.
+      history.go(-(current - desired));
+    }
+  }
+
+  async function reduceNavigationToDepth(targetDepth) {
+    while (desiredNavigationDepth() > targetDepth) {
+      if (state.modal) {
+        state.modal = null;
+        state.modalPayload = null;
+        continue;
+      }
+
+      if (state.currentTab === 'notes' && state.notes.pageId && state.notes.editing) {
+        captureNoteDraftFromDom();
+        await flushNoteSave();
+        state.notes.editing = false;
+        continue;
+      }
+
+      if (state.currentTab === 'notes' && state.notes.pageId) {
+        await flushNoteSave();
+        state.notes.pageId = null;
+        state.notes.editing = false;
+        continue;
+      }
+
+      if (state.currentTab !== 'home') {
+        if (state.currentTab === 'notes') await flushNoteSave();
+        state.currentTab = 'home';
+        localStorage.setItem('wedding.tab', 'home');
+        state.modal = null;
+        state.modalPayload = null;
+        continue;
+      }
+
+      break;
+    }
+  }
+
+  async function handleNavigationPopState(event) {
+    if (!state.navigation.initialized || !state.membership || !state.wedding) return;
+    if (!event.state?.weddingAppNavigation) return;
+
+    const targetDepth = Number(event.state.depth);
+    if (!Number.isFinite(targetDepth)) return;
+
+    // History wurde durch eine normale UI-Aktion (z. B. X-Button) synchronisiert.
+    if (state.navigation.syncing) {
+      state.navigation.depth = targetDepth;
+      state.navigation.syncing = false;
+      return;
+    }
+
+    // Vorwärts-Navigation wird nicht zum Wiederöffnen geschlossener Dialoge verwendet.
+    if (targetDepth >= state.navigation.depth) {
+      state.navigation.depth = targetDepth;
+      return;
+    }
+
+    if (state.navigation.handlingPop) return;
+    state.navigation.handlingPop = true;
+    state.navigation.depth = targetDepth;
+
+    try {
+      await reduceNavigationToDepth(targetDepth);
+      render();
+    } finally {
+      state.navigation.handlingPop = false;
+    }
+  }
+
   async function init() {
     injectNotebookStyles();
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     }
     window.addEventListener('pagehide', () => { if (state.notes.editing) captureNoteDraftFromDom(); });
+    window.addEventListener('popstate', handleNavigationPopState);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && state.notes.editing) captureNoteDraftFromDom();
     });
@@ -990,6 +1118,7 @@
       const { data: wedding, error: werr } = await sb.from('weddings').select('*').eq('id', state.membership.wedding_id).single();
       if (werr) throw werr;
       state.wedding = wedding;
+      initializeNavigationHistory();
       await loadAllData(false);
       subscribeRealtime();
     } catch (err) {
