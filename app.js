@@ -27,7 +27,7 @@
     countdownTimer: null,
     noteSaveTimer: null,
     filters: {
-      todoStatus: 'all',
+      todoStatus: 'active',
       budgetVendors: [],
       budgetCategories: [],
       budgetSubcategories: [],
@@ -368,7 +368,7 @@
     const sections = state.data.todoSections;
     const status = state.filters.todoStatus;
     const todos = sortTodosByDate(
-      state.data.todos.filter(t => status === 'all' || t.status === status)
+      state.data.todos.filter(t => status === 'active' ? t.status !== 'done' : t.status === status)
     );
 
     return `
@@ -379,7 +379,7 @@
         <button class="btn btn-secondary" data-action="new-todo-section"><i data-lucide="folder-plus"></i> Bereich</button>
       </div>
       <div class="chips mt-16">
-        ${[['all','Alle'],['open','Offen'],['doing','In Arbeit'],['done','Erledigt']].map(([v,l])=>`<button class="chip ${status===v?'active':''}" data-action="todo-filter" data-value="${v}">${l} (${state.data.todos.filter(t=>v==='all'||t.status===v).length})</button>`).join('')}
+        ${[['active','Aktiv'],['open','Offen'],['doing','In Arbeit'],['done','Erledigt']].map(([v,l])=>`<button class="chip ${status===v?'active':''}" data-action="todo-filter" data-value="${v}">${l} (${state.data.todos.filter(t=>v==='active'?t.status!=='done':t.status===v).length})</button>`).join('')}
       </div>
       <div class="list mt-16">
         ${todos.length
