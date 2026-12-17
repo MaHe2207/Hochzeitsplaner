@@ -38,7 +38,7 @@
       guestSort: 'name'
     },
     notes: { sectionId: null, pageId: null, saveState: '', editing: false, expandedSectionIds: [], expandedInitialized: false, draft: null },
-    budget: { collapsedCategories: [], collapsedSubcategories: [] },
+    budget: { collapsedCategories: [], collapsedSubcategories: [], filtersOpen: false },
     navigation: { initialized: false, depth: 0, syncing: false, handlingPop: false },
     data: emptyData()
   };
@@ -525,27 +525,38 @@
       <p class="page-subtitle">Soll, tatsächliche Kosten und bereits bezahlte Beträge bleiben für euch beide aktuell.</p>
       <button class="btn btn-primary" data-action="new-budget"><i data-lucide="plus"></i> Kostenpunkt</button>
 
-      <div class="section-heading"><h2>Anbieter filtern</h2><small>Mehrfachauswahl · ODER</small></div>
-      <div class="chips">
-        <button class="chip ${selectedVendors.length===0?'active':''}" data-action="budget-vendor-filter" data-value="all">Alle Anbieter</button>
-        ${vendors.map(v=>`<button class="chip ${selectedVendors.includes(v.key)?'active':''}" data-action="budget-vendor-filter" data-value="${attr(v.key)}">${esc(v.label)}</button>`).join('')}
-      </div>
+      <div class="card mt-12" style="padding:8px 10px">
+        <button class="btn btn-ghost btn-block" type="button" data-action="toggle-budget-filters" aria-expanded="${state.budget.filtersOpen?'true':'false'}" style="display:flex;align-items:center;justify-content:space-between;padding:6px 4px;min-height:auto">
+          <span style="display:flex;align-items:center;gap:8px"><i data-lucide="sliders-horizontal" style="width:18px"></i><strong>Filter</strong>${isFiltered?`<span class="badge">${selectedVendors.length + selectedCategories.length + selectedSubcategories.length}</span>`:''}</span>
+          <i data-lucide="${state.budget.filtersOpen?'chevron-up':'chevron-down'}" style="width:18px"></i>
+        </button>
 
-      <div class="section-heading"><h2>Kategorien filtern</h2><small>Mehrfachauswahl · ODER</small></div>
-      <div class="chips">
-        <button class="chip ${selectedCategories.length===0?'active':''}" data-action="budget-category-filter" data-value="all">Alle Kategorien</button>
-        ${categories.map(c=>`<button class="chip ${selectedCategories.includes(c.key)?'active':''}" data-action="budget-category-filter" data-value="${attr(c.key)}">${esc(c.label)}</button>`).join('')}
-      </div>
+        ${state.budget.filtersOpen ? `
+          <div style="padding:4px 2px 6px">
+            <div class="section-heading"><h2>Anbieter</h2><small>Mehrfachauswahl · ODER</small></div>
+            <div class="chips">
+              <button class="chip ${selectedVendors.length===0?'active':''}" data-action="budget-vendor-filter" data-value="all">Alle Anbieter</button>
+              ${vendors.map(v=>`<button class="chip ${selectedVendors.includes(v.key)?'active':''}" data-action="budget-vendor-filter" data-value="${attr(v.key)}">${esc(v.label)}</button>`).join('')}
+            </div>
 
-      <div class="section-heading"><h2>Unterkategorien filtern</h2><small>Mehrfachauswahl · ODER</small></div>
-      <div class="chips">
-        <button class="chip ${selectedSubcategories.length===0?'active':''}" data-action="budget-subcategory-filter" data-value="all">Alle Unterkategorien</button>
-        ${subcategories.map(sc=>`<button class="chip ${selectedSubcategories.includes(sc.key)?'active':''}" data-action="budget-subcategory-filter" data-value="${attr(sc.key)}" title="${attr(sc.categoryLabel)}">${esc(sc.categoryLabel)} › ${esc(sc.label)}</button>`).join('')}
-      </div>
+            <div class="section-heading"><h2>Kategorien</h2><small>Mehrfachauswahl · ODER</small></div>
+            <div class="chips">
+              <button class="chip ${selectedCategories.length===0?'active':''}" data-action="budget-category-filter" data-value="all">Alle Kategorien</button>
+              ${categories.map(c=>`<button class="chip ${selectedCategories.includes(c.key)?'active':''}" data-action="budget-category-filter" data-value="${attr(c.key)}">${esc(c.label)}</button>`).join('')}
+            </div>
 
-      <p class="muted mt-12" style="font-size:12px">
-        ${items.length} Kostenpunkt${items.length===1?'':'e'}${isFiltered?' nach aktueller Filterauswahl':' insgesamt'}
-      </p>
+            <div class="section-heading"><h2>Unterkategorien</h2><small>Mehrfachauswahl · ODER</small></div>
+            <div class="chips">
+              <button class="chip ${selectedSubcategories.length===0?'active':''}" data-action="budget-subcategory-filter" data-value="all">Alle Unterkategorien</button>
+              ${subcategories.map(sc=>`<button class="chip ${selectedSubcategories.includes(sc.key)?'active':''}" data-action="budget-subcategory-filter" data-value="${attr(sc.key)}" title="${attr(sc.categoryLabel)}">${esc(sc.categoryLabel)} › ${esc(sc.label)}</button>`).join('')}
+            </div>
+
+            <p class="muted mt-12 mb-0" style="font-size:12px">
+              ${items.length} Kostenpunkt${items.length===1?'':'e'}${isFiltered?' nach aktueller Filterauswahl':' insgesamt'}
+            </p>
+          </div>
+        ` : ''}
+      </div>
 
       <div class="budget-summary mt-16">
         <div class="card budget-kpi"><small>Geplant${isFiltered?' · gefiltert':''}</small><b>${euros(planned)}</b></div>
@@ -1269,6 +1280,10 @@
       else if (action === 'delete-todo-section') await deleteRow('todo_sections', el.dataset.id, 'Bereich gelöscht');
       else if (action === 'new-budget') openModal('budget');
       else if (action === 'edit-budget') openModal('budget', {id:el.dataset.id});
+      else if (action === 'toggle-budget-filters') {
+        state.budget.filtersOpen = !state.budget.filtersOpen;
+        render();
+      }
       else if (action === 'budget-vendor-filter') {
         const value = el.dataset.value;
         if (value === 'all') {
